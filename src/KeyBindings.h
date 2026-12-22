@@ -15,6 +15,7 @@ enum class KeyAction
     ToggleUI,
     ShowHelp,
     ShowSettings,
+    ShowPresetBrowser,
     Quit,
     NextPreset,
     PreviousPreset,

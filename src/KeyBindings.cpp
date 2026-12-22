@@ -121,6 +121,7 @@ KeyBindings::KeyBindings()
         {KeyAction::ToggleUI, "toggleUI", "Toggle Menu/UI", {SDLK_ESCAPE, false, false}, false},
         {KeyAction::ShowHelp, "showHelp", "Show Keyboard Shortcuts", {SDLK_F1, false, false}, false},
         {KeyAction::ShowSettings, "showSettings", "Show Settings", {SDLK_s, true, false}, false},
+        {KeyAction::ShowPresetBrowser, "showPresetBrowser", "Show Preset Browser", {SDLK_b, false, false}, false},
         {KeyAction::Quit, "quit", "Quit projectM", {SDLK_q, true, false}, false},
         {KeyAction::NextPreset, "nextPreset", "Next Preset in Playlist", {SDLK_n, false, false}, true},
         {KeyAction::PreviousPreset, "previousPreset", "Previous Preset in Playlist", {SDLK_p, false, false}, true},

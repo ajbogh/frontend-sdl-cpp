@@ -13,6 +13,7 @@
 #include <SDL2/SDL_opengl.h>
 
 #include <cmath>
+#include <cstdlib>
 
 const char* ProjectMWrapper::name() const
 {
@@ -35,7 +36,6 @@ void ProjectMWrapper::initialize(Poco::Util::Application& app)
 
         sdlWindow.GetDrawableSize(canvasWidth, canvasHeight);
 
-        auto presetPaths = GetPathListWithDefault("presetPath", app.config().getString("application.dir", ""));
         auto texturePaths = GetPathListWithDefault("texturePath", app.config().getString("", ""));
 
         _projectM = projectm_create();
@@ -89,26 +89,11 @@ void ProjectMWrapper::initialize(Poco::Util::Application& app)
 
         projectm_playlist_set_shuffle(_playlist, _projectMConfigView->getBool("shuffleEnabled", true));
 
-        for (const auto& presetPath : presetPaths)
-        {
-            Poco::File file(presetPath);
-            if (file.exists() && file.isFile())
-            {
-                projectm_playlist_add_preset(_playlist, presetPath.c_str(), false);
-            }
-            else
-            {
-                // Symbolic links also fall under this. Without complex resolving, we can't
-                // be sure what the link exactly points to, especially if a trailing slash is missing.
-                projectm_playlist_add_path(_playlist, presetPath.c_str(), true, false);
-            }
-        }
-        projectm_playlist_sort(_playlist, 0, projectm_playlist_size(_playlist), SORT_PREDICATE_FILENAME_ONLY, SORT_ORDER_ASCENDING);
+        LoadPlaylist();
 
         projectm_playlist_set_preset_switched_event_callback(_playlist, &ProjectMWrapper::PresetSwitchedEvent, static_cast<void*>(this));
         projectm_playlist_set_preset_switch_failed_event_callback(_playlist, &ProjectMWrapper::PresetSwitchFailedEvent, static_cast<void*>(this));
 
-        EVENT_LOG("PRESET", "playlist loaded with " + std::to_string(projectm_playlist_size(_playlist)) + " presets");
     }
 
     Poco::NotificationCenter::defaultCenter().addObserver(_playbackControlNotificationObserver);
@@ -189,6 +174,97 @@ void ProjectMWrapper::RenderFrame()
     }
 
     projectm_opengl_render_frame(_projectM);
+}
+
+void ProjectMWrapper::LoadPlaylist()
+{
+    auto& app = Poco::Util::Application::instance();
+    auto presetPaths = GetPathListWithDefault("presetPath", app.config().getString("application.dir", ""));
+
+    auto addPresetPaths = [this, &presetPaths]() {
+        projectm_playlist_clear(_playlist);
+
+        for (const auto& presetPath : presetPaths)
+        {
+            Poco::File file(presetPath);
+            if (file.exists() && file.isFile())
+            {
+                projectm_playlist_add_preset(_playlist, presetPath.c_str(), false);
+            }
+            else
+            {
+                // Symbolic links also fall under this. Without complex resolving, we can't
+                // be sure what the link exactly points to, especially if a trailing slash is missing.
+                projectm_playlist_add_path(_playlist, presetPath.c_str(), true, false);
+            }
+        }
+    };
+
+    _aiDreamsOnly = false;
+
+    if (_projectMConfigView->getBool("aiDreamsOnly", false))
+    {
+        // Only keep presets located in a folder with the configured name, anywhere below the preset paths.
+        std::string folderName = _projectMConfigView->getString("aiDreamsFolder", "dreams");
+        std::string includeFilter = "+**/" + folderName + "/**";
+        const char* filters[] = {includeFilter.c_str(), "-/**"};
+        projectm_playlist_set_filter(_playlist, filters, 2);
+
+        addPresetPaths();
+
+        if (projectm_playlist_size(_playlist) > 0)
+        {
+            _aiDreamsOnly = true;
+        }
+        else
+        {
+            poco_warning_f1(_logger, R"(No presets found in a folder named "%s", loading all presets instead.)", folderName);
+            EVENT_LOG("PRESET", "no AI Dreams presets found in a folder named \"" + folderName + "\"");
+        }
+    }
+
+    if (!_aiDreamsOnly)
+    {
+        projectm_playlist_set_filter(_playlist, nullptr, 0);
+        addPresetPaths();
+    }
+
+    projectm_playlist_sort(_playlist, 0, projectm_playlist_size(_playlist), SORT_PREDICATE_FILENAME_ONLY, SORT_ORDER_ASCENDING);
+
+    _playlistGeneration++;
+
+    EVENT_LOG("PRESET", "playlist loaded with " + std::to_string(projectm_playlist_size(_playlist)) + " presets" +
+                            (_aiDreamsOnly ? " (AI Dreams only)" : ""));
+}
+
+bool ProjectMWrapper::AiDreamsOnly() const
+{
+    return _aiDreamsOnly;
+}
+
+bool ProjectMWrapper::AiDreamsOnly(bool enabled)
+{
+    auto& app = ProjectMSDLApplication::instance();
+
+    // Changing the setting reloads the playlist via the configuration change handler.
+    app.UserConfiguration()->setBool("projectM.aiDreamsOnly", enabled);
+
+    if (enabled && !_aiDreamsOnly)
+    {
+        // Nothing to show, so don't leave the switch on.
+        app.UserConfiguration()->setBool("projectM.aiDreamsOnly", false);
+        Poco::NotificationCenter::defaultCenter().postNotification(
+            new DisplayToastNotification("No presets found in a \"" + _projectMConfigView->getString("aiDreamsFolder", "dreams") + "\" folder"));
+    }
+
+    app.SaveUserConfiguration();
+
+    return _aiDreamsOnly == enabled;
+}
+
+unsigned int ProjectMWrapper::PlaylistGeneration() const
+{
+    return _playlistGeneration;
 }
 
 void ProjectMWrapper::DisplayInitialPreset()
@@ -356,6 +432,20 @@ void ProjectMWrapper::OnConfigurationPropertyRemoved(const std::string& key)
     if (key == "projectM.shuffleEnabled")
     {
         projectm_playlist_set_shuffle(_playlist, _projectMConfigView->getBool("shuffleEnabled", true));
+    }
+
+    if (key == "projectM.aiDreamsOnly" && _projectMConfigView->getBool("aiDreamsOnly", false) != _aiDreamsOnly)
+    {
+        LoadPlaylist();
+
+        // The playlist was replaced, so the preset on screen may no longer be part of it. The position
+        // is set directly, as "play next" relies on the position and history of the old playlist.
+        uint32_t playlistSize = projectm_playlist_size(_playlist);
+        if (playlistSize > 0)
+        {
+            uint32_t position = projectm_playlist_get_shuffle(_playlist) ? static_cast<uint32_t>(std::rand()) % playlistSize : 0;
+            projectm_playlist_set_position(_playlist, position, true);
+        }
     }
 
     if (key == "projectM.aspectCorrectionEnabled")

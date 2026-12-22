@@ -60,6 +60,29 @@ public:
     void DisplayInitialPreset();
 
     /**
+     * @brief Returns whether the playlist is currently limited to the AI Dreams presets.
+     * @return true if only presets from the AI Dreams folder are loaded.
+     */
+    bool AiDreamsOnly() const;
+
+    /**
+     * @brief Limits the playlist to the AI Dreams presets or loads all presets again.
+     *
+     * AI Dreams presets are those located in a folder named by the "projectM.aiDreamsFolder" setting
+     * ("dreams" by default), anywhere below the configured preset paths. The choice is saved.
+     *
+     * @param enabled true to only load AI Dreams presets, false to load all presets.
+     * @return true if the playlist is in the requested state, false if no AI Dreams presets were found.
+     */
+    bool AiDreamsOnly(bool enabled);
+
+    /**
+     * @brief Returns a counter which changes whenever the playlist was reloaded.
+     * @return The playlist generation.
+     */
+    unsigned int PlaylistGeneration() const;
+
+    /**
      * @brief Changes beat sensitivity by the given value.
      * @param value A positive or negative delta value.
      */
@@ -99,6 +122,11 @@ private:
      */
     static void PresetSwitchFailedEvent(const char* presetFilename, const char* message, void* context);
 
+    /**
+     * @brief Fills the playlist from the configured preset paths, replacing its current contents.
+     */
+    void LoadPlaylist();
+
     void PlaybackControlNotificationHandler(const Poco::AutoPtr<PlaybackControlNotification>& notification);
 
     void AudioDataAvailableNotificationHandler(const Poco::AutoPtr<AudioDataAvailableNotification>& notification);
@@ -122,6 +150,9 @@ private:
 
     projectm_handle _projectM{nullptr}; //!< Pointer to the projectM instance used by the application.
     projectm_playlist_handle _playlist{nullptr}; //!< Pointer to the projectM playlist manager instance.
+
+    bool _aiDreamsOnly{false}; //!< true if the playlist is currently limited to the AI Dreams presets.
+    unsigned int _playlistGeneration{0}; //!< Incremented each time the playlist is reloaded.
 
     std::atomic<bool> _windowTitleDirty{false}; //!< Set when the window title needs refreshing; consumed in RenderFrame().
 

@@ -59,6 +59,19 @@ void MainMenu::Draw()
         {
             auto& app = ProjectMSDLApplication::instance();
 
+            if (ImGui::MenuItem("Preset Browser...", shortcut(KeyAction::ShowPresetBrowser).c_str()))
+            {
+                EVENT_LOG("MENU", "Playback > Preset Browser");
+                _gui.ShowPresetBrowser();
+            }
+            if (ImGui::MenuItem("AI Dreams Only", "", _projectMWrapper.AiDreamsOnly()))
+            {
+                EVENT_LOG("MENU", "Playback > AI Dreams Only");
+                _projectMWrapper.AiDreamsOnly(!_projectMWrapper.AiDreamsOnly());
+            }
+
+            ImGui::Separator();
+
             if (ImGui::MenuItem("Play Next Preset", shortcut(KeyAction::NextPreset).c_str()))
             {
                 EVENT_LOG("MENU", "Playback > Play Next Preset");

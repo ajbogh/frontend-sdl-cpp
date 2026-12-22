@@ -429,6 +429,12 @@ void RenderLoop::ExecuteAction(KeyAction action)
             _projectMGui.ShowSettingsWindow();
             break;
 
+        case KeyAction::ShowPresetBrowser:
+            _projectMGui.Visible(true);
+            _sdlRenderingWindow.ShowCursor(true);
+            _projectMGui.ShowPresetBrowser();
+            break;
+
         case KeyAction::Quit:
             _wantsToQuit = true;
             break;

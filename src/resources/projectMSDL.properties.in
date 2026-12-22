@@ -75,6 +75,12 @@ projectM.displayDuration = 30
 # If enabled, presets are selected randomly from the current playlist. Otherwise, they are played in order.
 projectM.shuffleEnabled = true
 
+# If enabled, only presets located in a folder named as set in aiDreamsFolder are loaded, anywhere below the
+# preset paths. This is meant for keeping AI-generated presets together and being able to play only those.
+# Can be switched in the preset browser and the Playback menu.
+projectM.aiDreamsOnly = false
+projectM.aiDreamsFolder = dreams
+
 # If enabled, the current/initial preset can only be changed manually.
 projectM.presetLocked = false
 
@@ -112,6 +118,7 @@ projectM.aspectCorrectionEnabled = true
 #keys.toggleUI = Escape
 #keys.showHelp = F1
 #keys.showSettings = Ctrl+S
+#keys.showPresetBrowser = B
 #keys.quit = Ctrl+Q
 #keys.nextPreset = N
 #keys.previousPreset = P

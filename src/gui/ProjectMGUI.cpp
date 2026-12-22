@@ -167,6 +167,7 @@ void ProjectMGUI::Draw()
         _settingsWindow.Draw();
         _aboutWindow.Draw();
         _helpWindow.Draw();
+        _presetBrowser.Draw();
     }
 
     ImGui::Render();
@@ -213,6 +214,11 @@ void ProjectMGUI::ShowAboutWindow()
 void ProjectMGUI::ShowHelpWindow()
 {
     _helpWindow.Show();
+}
+
+void ProjectMGUI::ShowPresetBrowser()
+{
+    _presetBrowser.Show();
 }
 
 float ProjectMGUI::GetScalingFactor()
