@@ -1,6 +1,8 @@
 #include "gui/MainMenu.h"
 
 #include "AudioCapture.h"
+#include "EventLog.h"
+#include "KeyBindings.h"
 #include "ProjectMSDLApplication.h"
 #include "ProjectMWrapper.h"
 
@@ -26,19 +28,27 @@ MainMenu::MainMenu(ProjectMGUI& gui)
 
 void MainMenu::Draw()
 {
+    // Shortcut texts displayed next to the menu items, following the user's key bindings.
+    auto& keyBindings = KeyBindings::Instance();
+    auto shortcut = [&keyBindings](KeyAction action) {
+        return keyBindings.Label(action);
+    };
+
     if (ImGui::BeginMainMenuBar())
     {
         if (ImGui::BeginMenu("File"))
         {
-            if (ImGui::MenuItem("Settings...", "Ctrl+s"))
+            if (ImGui::MenuItem("Settings...", shortcut(KeyAction::ShowSettings).c_str()))
             {
+                EVENT_LOG("MENU", "File > Settings");
                 _gui.ShowSettingsWindow();
             }
 
             ImGui::Separator();
 
-            if (ImGui::MenuItem("Quit projectM", "Ctrl+q"))
+            if (ImGui::MenuItem("Quit projectM", shortcut(KeyAction::Quit).c_str()))
             {
+                EVENT_LOG("MENU", "File > Quit projectM");
                 _notificationCenter.postNotification(new QuitNotification);
             }
 
@@ -49,38 +59,45 @@ void MainMenu::Draw()
         {
             auto& app = ProjectMSDLApplication::instance();
 
-            if (ImGui::MenuItem("Play Next Preset", "n"))
+            if (ImGui::MenuItem("Play Next Preset", shortcut(KeyAction::NextPreset).c_str()))
             {
+                EVENT_LOG("MENU", "Playback > Play Next Preset");
                 _notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::LastPreset));
             }
-            if (ImGui::MenuItem("Play Previous Preset", "p"))
+            if (ImGui::MenuItem("Play Previous Preset", shortcut(KeyAction::PreviousPreset).c_str()))
             {
+                EVENT_LOG("MENU", "Playback > Play Previous Preset");
                 _notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::PreviousPreset));
             }
-            if (ImGui::MenuItem("Go Back One Preset", "Backspace"))
+            if (ImGui::MenuItem("Go Back One Preset", shortcut(KeyAction::LastPreset).c_str()))
             {
+                EVENT_LOG("MENU", "Playback > Go Back One Preset");
                 _notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::LastPreset));
             }
-            if (ImGui::MenuItem("Random Preset", "r"))
+            if (ImGui::MenuItem("Random Preset", shortcut(KeyAction::RandomPreset).c_str()))
             {
+                EVENT_LOG("MENU", "Playback > Random Preset");
                 _notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::RandomPreset));
             }
 
             ImGui::Separator();
 
-            if (ImGui::MenuItem("Lock Preset", "Spacebar", app.config().getBool("projectM.presetLocked", false)))
+            if (ImGui::MenuItem("Lock Preset", shortcut(KeyAction::TogglePresetLock).c_str(), app.config().getBool("projectM.presetLocked", false)))
             {
+                EVENT_LOG("MENU", "Playback > Lock Preset");
                 _notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::TogglePresetLocked));
             }
-            if (ImGui::MenuItem("Enable Shuffle", "y", app.config().getBool("projectM.shuffleEnabled", true)))
+            if (ImGui::MenuItem("Enable Shuffle", shortcut(KeyAction::ToggleShuffle).c_str(), app.config().getBool("projectM.shuffleEnabled", true)))
             {
+                EVENT_LOG("MENU", "Playback > Enable Shuffle");
                 _notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::ToggleShuffle));
             }
 
             ImGui::Separator();
 
-            if (ImGui::MenuItem("Copy Current Preset Filename", "Ctrl+c"))
+            if (ImGui::MenuItem("Copy Current Preset Filename", shortcut(KeyAction::CopyPresetPath).c_str()))
             {
+                EVENT_LOG("MENU", "Playback > Copy Current Preset Filename");
                 _projectMWrapper.PresetFileNameToClipboard();
             }
 
@@ -100,6 +117,7 @@ void MainMenu::Draw()
                 {
                     if (ImGui::MenuItem(device.second.c_str(), "", device.first == currentIndex))
                     {
+                        EVENT_LOG("MENU", "Options > Audio Capture Device > " + device.second);
                         _audioCapture.AudioDeviceIndex(device.first);
                     }
                 }
@@ -120,6 +138,19 @@ void MainMenu::Draw()
 
             ImGui::Separator();
 
+            if (ImGui::MenuItem("Debug Mode (Write Event Log)", "", app.config().getBool("debug.eventLog", false)))
+            {
+                app.UserConfiguration()->setBool("debug.eventLog", !app.config().getBool("debug.eventLog", false));
+                app.SaveUserConfiguration();
+                EVENT_LOG("MENU", "Options > Debug Mode");
+            }
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::SetTooltip("Records every key press and all notable events to\n%s", EventLog::Instance().FilePath().c_str());
+            }
+
+            ImGui::Separator();
+
             float beatSensitivity = projectm_get_beat_sensitivity(_projectMWrapper.ProjectM());
             if (ImGui::SliderFloat("Beat Sensitivity", &beatSensitivity, 0.0f, 2.0f))
             {
@@ -132,8 +163,9 @@ void MainMenu::Draw()
 
         if (ImGui::BeginMenu("Help"))
         {
-            if (ImGui::MenuItem("Quick Help..."))
+            if (ImGui::MenuItem("Keyboard Shortcuts...", shortcut(KeyAction::ShowHelp).c_str()))
             {
+                EVENT_LOG("MENU", "Help > Keyboard Shortcuts");
                 _gui.ShowHelpWindow();
             }
 

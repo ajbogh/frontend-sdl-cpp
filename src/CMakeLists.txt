@@ -8,8 +8,12 @@ configure_file(resources/projectMSDL.properties.in "${PROJECTM_CONFIGURATION_FIL
 add_executable(projectMSDL WIN32 MACOSX_BUNDLE
         AudioCapture.cpp
         AudioCapture.h
+        EventLog.cpp
+        EventLog.h
         FPSLimiter.cpp
         FPSLimiter.h
+        KeyBindings.cpp
+        KeyBindings.h
         ProjectMSDLApplication.cpp
         ProjectMSDLApplication.h
         ProjectMWrapper.cpp

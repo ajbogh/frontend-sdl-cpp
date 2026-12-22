@@ -1,5 +1,6 @@
 #include "ProjectMWrapper.h"
 
+#include "EventLog.h"
 #include "ProjectMSDLApplication.h"
 #include "SDLRenderingWindow.h"
 
@@ -105,6 +106,9 @@ void ProjectMWrapper::initialize(Poco::Util::Application& app)
         projectm_playlist_sort(_playlist, 0, projectm_playlist_size(_playlist), SORT_PREDICATE_FILENAME_ONLY, SORT_ORDER_ASCENDING);
 
         projectm_playlist_set_preset_switched_event_callback(_playlist, &ProjectMWrapper::PresetSwitchedEvent, static_cast<void*>(this));
+        projectm_playlist_set_preset_switch_failed_event_callback(_playlist, &ProjectMWrapper::PresetSwitchFailedEvent, static_cast<void*>(this));
+
+        EVENT_LOG("PRESET", "playlist loaded with " + std::to_string(projectm_playlist_size(_playlist)) + " presets");
     }
 
     Poco::NotificationCenter::defaultCenter().addObserver(_playbackControlNotificationObserver);
@@ -205,6 +209,7 @@ void ProjectMWrapper::DisplayInitialPreset()
 void ProjectMWrapper::ChangeBeatSensitivity(float value)
 {
     projectm_set_beat_sensitivity(_projectM, projectm_get_beat_sensitivity(_projectM) + value);
+    EVENT_LOG("PRESET", "beat sensitivity set to " + std::to_string(projectm_get_beat_sensitivity(_projectM)));
     Poco::NotificationCenter::defaultCenter().postNotification(
         new DisplayToastNotification(Poco::format("Beat Sensitivity: %.2hf", projectm_get_beat_sensitivity(_projectM))));
 }
@@ -235,11 +240,22 @@ void ProjectMWrapper::PresetSwitchedEvent(bool isHardCut, unsigned int index, vo
     auto that = reinterpret_cast<ProjectMWrapper*>(context);
     auto presetName = projectm_playlist_item(that->_playlist, index);
     poco_information_f1(that->_logger, "Displaying preset: %s", std::string(presetName));
+    EVENT_LOG("PRESET", std::string(isHardCut ? "hard cut" : "soft cut") + " to playlist index " + std::to_string(index) + ": " + presetName);
     projectm_playlist_free_string(presetName);
 
     // Deferred to RenderFrame(): posting from inside a notification handler can deadlock
     // against the audio thread (observer mutex vs. notification center mutex).
     that->_windowTitleDirty = true;
+}
+
+void ProjectMWrapper::PresetSwitchFailedEvent(const char* presetFilename, const char* message, void* context)
+{
+    auto that = reinterpret_cast<ProjectMWrapper*>(context);
+    std::string fileName = presetFilename != nullptr ? presetFilename : "";
+    std::string errorMessage = message != nullptr ? message : "";
+
+    poco_warning_f2(that->_logger, "Failed to load preset %s: %s", fileName, errorMessage);
+    EVENT_LOG("PRESET", "failed to load " + fileName + ": " + errorMessage);
 }
 
 void ProjectMWrapper::PlaybackControlNotificationHandler(const Poco::AutoPtr<PlaybackControlNotification>& notification)

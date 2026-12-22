@@ -91,6 +91,14 @@ private:
      */
     static void PresetSwitchedEvent(bool isHardCut, unsigned int index, void* context);
 
+    /**
+     * @brief projectM playlist callback. Called if a preset could not be loaded.
+     * @param presetFilename The file name of the failed preset.
+     * @param message The error message.
+     * @param context Callback context, e.g. "this" pointer.
+     */
+    static void PresetSwitchFailedEvent(const char* presetFilename, const char* message, void* context);
+
     void PlaybackControlNotificationHandler(const Poco::AutoPtr<PlaybackControlNotification>& notification);
 
     void AudioDataAvailableNotificationHandler(const Poco::AutoPtr<AudioDataAvailableNotification>& notification);

@@ -1,5 +1,7 @@
 #include "SDLRenderingWindow.h"
 
+#include "EventLog.h"
+
 #include "ProjectMSDLApplication.h"
 #include "ProjectMWrapper.h"
 
@@ -109,6 +111,8 @@ void SDLRenderingWindow::Fullscreen()
     }
 
     _fullscreen = true;
+
+    EVENT_LOG("WINDOW", "entered fullscreen mode");
 }
 
 void SDLRenderingWindow::Windowed()
@@ -125,6 +129,8 @@ void SDLRenderingWindow::Windowed()
     }
 
     _fullscreen = false;
+
+    EVENT_LOG("WINDOW", "entered windowed mode");
 }
 
 void SDLRenderingWindow::ShowCursor(bool visible)
@@ -160,6 +166,7 @@ void SDLRenderingWindow::NextDisplay()
     int newDisplay = (currentDisplay + 1) % numDisplays;
 
     poco_debug_f1(_logger, "Moving window to display %?d.", newDisplay);
+    EVENT_LOG("WINDOW", "moving to display " + std::to_string(newDisplay));
 
     if (newDisplay != currentDisplay)
     {
@@ -296,6 +303,18 @@ void SDLRenderingWindow::CreateSDLWindow()
     if (_logger.debug())
     {
         DumpOpenGLInfo();
+    }
+
+    if (EventLog::Instance().Enabled())
+    {
+        auto glString = [](GLenum name) {
+            auto text = reinterpret_cast<const char*>(glGetString(name));
+            return std::string(text != nullptr ? text : "unknown");
+        };
+
+        const char* videoDriver = SDL_GetCurrentVideoDriver();
+        EVENT_LOG("WINDOW", std::string("SDL video driver: ") + (videoDriver != nullptr ? videoDriver : "unknown"));
+        EVENT_LOG("WINDOW", "OpenGL renderer: " + glString(GL_RENDERER) + ", version " + glString(GL_VERSION));
     }
 }
 

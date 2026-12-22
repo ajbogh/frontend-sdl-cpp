@@ -1,6 +1,8 @@
 #include "RenderLoop.h"
 
+#include "EventLog.h"
 #include "FPSLimiter.h"
+#include "KeyBindings.h"
 
 #include "gui/ProjectMGUI.h"
 
@@ -11,6 +13,65 @@
 #include <SDL2/SDL.h>
 
 #include "ProjectMSDLApplication.h"
+
+namespace {
+
+std::string DescribeKeyEvent(const SDL_KeyboardEvent& event)
+{
+    std::string text = "\"";
+    text += SDL_GetKeyName(event.keysym.sym);
+    text += "\"";
+
+    if (event.keysym.mod & (KMOD_CTRL | KMOD_GUI))
+    {
+        text += " +Ctrl";
+    }
+    if (event.keysym.mod & KMOD_ALT)
+    {
+        text += " +Alt";
+    }
+    if (event.keysym.mod & KMOD_SHIFT)
+    {
+        text += " +Shift";
+    }
+    if (event.repeat)
+    {
+        text += " (repeat)";
+    }
+
+    return text;
+}
+
+const char* DescribeWindowEvent(Uint8 windowEvent)
+{
+    switch (windowEvent)
+    {
+        case SDL_WINDOWEVENT_SHOWN:
+            return "shown";
+        case SDL_WINDOWEVENT_HIDDEN:
+            return "hidden";
+        case SDL_WINDOWEVENT_SIZE_CHANGED:
+            return "size changed";
+        case SDL_WINDOWEVENT_MINIMIZED:
+            return "minimized";
+        case SDL_WINDOWEVENT_MAXIMIZED:
+            return "maximized";
+        case SDL_WINDOWEVENT_RESTORED:
+            return "restored";
+        case SDL_WINDOWEVENT_FOCUS_GAINED:
+            return "keyboard focus gained";
+        case SDL_WINDOWEVENT_FOCUS_LOST:
+            return "keyboard focus lost";
+        case SDL_WINDOWEVENT_CLOSE:
+            return "close requested";
+        case SDL_WINDOWEVENT_DISPLAY_CHANGED:
+            return "moved to another display";
+        default:
+            return nullptr;
+    }
+}
+
+} // namespace
 
 RenderLoop::RenderLoop()
     : _audioCapture(Poco::Util::Application::instance().getSubsystem<AudioCapture>())
@@ -33,8 +94,23 @@ void RenderLoop::Run()
 
     _projectMWrapper.DisplayInitialPreset();
 
+    // Without this hint, there's no visible clue on how to control the application.
+    {
+        auto& keyBindings = KeyBindings::Instance();
+        std::string hint = "Press " + keyBindings.Label(KeyAction::ToggleUI) + " for the menu";
+        if (keyBindings.Get(KeyAction::ShowHelp).Assigned())
+        {
+            hint += ", " + keyBindings.Label(KeyAction::ShowHelp) + " for keyboard shortcuts";
+        }
+        notificationCenter.postNotification(new DisplayToastNotification(hint));
+    }
+
+    EVENT_LOG("APP", "render loop started");
+
     while (!_wantsToQuit)
     {
+        auto frameStartTicks = SDL_GetTicks64();
+
         limiter.TargetFPS(_projectMWrapper.TargetFPS());
         limiter.StartFrame();
 
@@ -50,7 +126,15 @@ void RenderLoop::Run()
 
         // Pass projectM the actual FPS value of the last frame.
         _projectMWrapper.UpdateRealFPS(limiter.FPS());
+
+        auto frameTicks = SDL_GetTicks64() - frameStartTicks;
+        if (frameTicks >= SlowFrameThresholdMs)
+        {
+            EVENT_LOG("FRAME", "slow frame, took " + std::to_string(frameTicks) + " ms");
+        }
     }
+
+    EVENT_LOG("APP", "render loop ended");
 
     notificationCenter.removeObserver(_quitNotificationObserver);
 
@@ -68,6 +152,8 @@ void RenderLoop::PollEvents()
         switch (event.type)
         {
             case SDL_MOUSEWHEEL:
+                EVENT_LOG("MOUSE", std::string("wheel ") + (event.wheel.y > 0 ? "up" : "down") +
+                                       (_projectMGui.WantsMouseInput() ? " (handled by UI)" : ""));
 
                 if (!_projectMGui.WantsMouseInput())
                 {
@@ -77,9 +163,26 @@ void RenderLoop::PollEvents()
                 break;
 
             case SDL_KEYDOWN:
+                if (KeyBindings::Instance().CapturingAction() != KeyAction::None)
+                {
+                    // The shortcuts window is waiting for a key to assign.
+                    EVENT_LOG("KEY", "down " + DescribeKeyEvent(event.key) + " (assigning to a shortcut)");
+
+                    std::string message;
+                    if (KeyBindings::Instance().CompleteCapture(event.key.keysym.sym, event.key.keysym.mod, message) && !message.empty())
+                    {
+                        Poco::NotificationCenter::defaultCenter().postNotification(new DisplayToastNotification(message));
+                    }
+                    break;
+                }
+
                 if (!_projectMGui.WantsKeyboardInput())
                 {
                     KeyEvent(event.key, true);
+                }
+                else
+                {
+                    EVENT_LOG("KEY", "down " + DescribeKeyEvent(event.key) + " (handled by UI)");
                 }
                 break;
 
@@ -91,6 +194,10 @@ void RenderLoop::PollEvents()
                 break;
 
             case SDL_MOUSEBUTTONDOWN:
+                EVENT_LOG("MOUSE", "button " + std::to_string(event.button.button) + " down at " +
+                                       std::to_string(event.button.x) + "," + std::to_string(event.button.y) +
+                                       (_projectMGui.WantsMouseInput() ? " (handled by UI)" : ""));
+
                 if (!_projectMGui.WantsMouseInput())
                 {
                     MouseDownEvent(event.button);
@@ -106,8 +213,21 @@ void RenderLoop::PollEvents()
 
                 break;
 
+            case SDL_WINDOWEVENT:
+                if (const char* description = DescribeWindowEvent(event.window.event))
+                {
+                    std::string text = description;
+                    if (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
+                    {
+                        text += " to " + std::to_string(event.window.data1) + "x" + std::to_string(event.window.data2);
+                    }
+                    EVENT_LOG("WINDOW", text);
+                }
+                break;
+
             case SDL_DROPFILE: {
                 char* droppedFilePath = event.drop.file;
+                EVENT_LOG("DROP", std::string("file or folder dropped: ") + droppedFilePath);
 
                 // first we want to get the config settings that are relevant ehre
                 // namely skipToDropped and droppedFolderOverride
@@ -195,6 +315,7 @@ void RenderLoop::PollEvents()
 
 
             case SDL_QUIT:
+                EVENT_LOG("APP", "quit requested by the system or window manager");
                 _wantsToQuit = true;
                 break;
         }
@@ -221,14 +342,7 @@ void RenderLoop::CheckViewportSize()
 
 void RenderLoop::KeyEvent(const SDL_KeyboardEvent& event, bool down)
 {
-    auto keyModifier{static_cast<SDL_Keymod>(event.keysym.mod)};
     auto keyCode{event.keysym.sym};
-    bool modifierPressed{false};
-
-    if (keyModifier & KMOD_LGUI || keyModifier & KMOD_RGUI || keyModifier & KMOD_LCTRL)
-    {
-        modifierPressed = true;
-    }
 
     // Handle modifier keys and save state for use in other methods, e.g. mouse events
     switch (keyCode)
@@ -262,95 +376,118 @@ void RenderLoop::KeyEvent(const SDL_KeyboardEvent& event, bool down)
         return;
     }
 
-    switch (keyCode)
+    auto& keyBindings = KeyBindings::Instance();
+    auto action = keyBindings.Lookup(keyCode, event.keysym.mod);
+
+    if (action == KeyAction::None)
     {
-        case SDLK_ESCAPE:
+        EVENT_LOG("KEY", "down " + DescribeKeyEvent(event));
+
+#ifdef _DEBUG
+        if (keyCode == SDLK_d)
+        {
+            // Write next rendered frame to file
+            projectm_write_debug_image_on_next_frame(_projectMHandle, nullptr);
+        }
+#endif
+
+        return;
+    }
+
+    // The "end" line is missing in the log if an action never returns, e.g. in a deadlock.
+    const char* actionName = keyBindings.Info(action)._configKey;
+    EVENT_LOG("KEY", "down " + DescribeKeyEvent(event) + " -> " + actionName);
+
+    ExecuteAction(action);
+
+    EVENT_LOG("ACTION", std::string(actionName) + " done");
+}
+
+void RenderLoop::ExecuteAction(KeyAction action)
+{
+    auto& notificationCenter{Poco::NotificationCenter::defaultCenter()};
+
+    // Holding shift turns an immediate preset switch into a smooth transition.
+    bool smoothTransition = _keyStates._shiftPressed;
+
+    switch (action)
+    {
+        case KeyAction::ToggleUI:
             _projectMGui.Toggle();
             _sdlRenderingWindow.ShowCursor(_projectMGui.Visible());
             break;
 
-        case SDLK_a: {
+        case KeyAction::ShowHelp:
+            _projectMGui.Visible(true);
+            _sdlRenderingWindow.ShowCursor(true);
+            _projectMGui.ShowHelpWindow();
+            break;
+
+        case KeyAction::ShowSettings:
+            _projectMGui.Visible(true);
+            _sdlRenderingWindow.ShowCursor(true);
+            _projectMGui.ShowSettingsWindow();
+            break;
+
+        case KeyAction::Quit:
+            _wantsToQuit = true;
+            break;
+
+        case KeyAction::NextPreset:
+            notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::NextPreset, smoothTransition));
+            break;
+
+        case KeyAction::PreviousPreset:
+            notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::PreviousPreset, smoothTransition));
+            break;
+
+        case KeyAction::LastPreset:
+            notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::LastPreset, smoothTransition));
+            break;
+
+        case KeyAction::RandomPreset:
+            notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::RandomPreset, smoothTransition));
+            break;
+
+        case KeyAction::TogglePresetLock:
+            notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::TogglePresetLocked));
+            break;
+
+        case KeyAction::ToggleShuffle:
+            notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::ToggleShuffle));
+            break;
+
+        case KeyAction::ToggleFullscreen:
+            _sdlRenderingWindow.ToggleFullscreen();
+            break;
+
+        case KeyAction::ToggleAspectCorrection: {
             bool aspectCorrectionEnabled = !projectm_get_aspect_correction(_projectMHandle);
             projectm_set_aspect_correction(_projectMHandle, aspectCorrectionEnabled);
-        }
-        break;
-
-        case SDLK_c:
-            if (modifierPressed)
-            {
-                _projectMWrapper.PresetFileNameToClipboard();
-            }
-            break;
-
-#ifdef _DEBUG
-        case SDLK_d:
-            // Write next rendered frame to file
-            projectm_write_debug_image_on_next_frame(_projectMHandle, nullptr);
-            break;
-#endif
-
-        case SDLK_f:
-            if (modifierPressed)
-            {
-                _sdlRenderingWindow.ToggleFullscreen();
-            }
-            break;
-
-        case SDLK_i:
-            if (modifierPressed)
-            {
-                _audioCapture.NextAudioDevice();
-            }
-            break;
-
-        case SDLK_m:
-            if (modifierPressed)
-            {
-                _sdlRenderingWindow.NextDisplay();
-                break;
-            }
-            break;
-
-        case SDLK_n:
-            Poco::NotificationCenter::defaultCenter().postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::NextPreset, _keyStates._shiftPressed));
-            break;
-
-        case SDLK_p:
-            Poco::NotificationCenter::defaultCenter().postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::PreviousPreset, _keyStates._shiftPressed));
-            break;
-
-        case SDLK_r: {
-            Poco::NotificationCenter::defaultCenter().postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::RandomPreset, _keyStates._shiftPressed));
             break;
         }
 
-        case SDLK_q:
-            if (modifierPressed)
-            {
-                _wantsToQuit = true;
-            }
+        case KeyAction::NextAudioDevice:
+            _audioCapture.NextAudioDevice();
             break;
 
-        case SDLK_y:
-            Poco::NotificationCenter::defaultCenter().postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::ToggleShuffle));
+        case KeyAction::NextMonitor:
+            _sdlRenderingWindow.NextDisplay();
             break;
 
-        case SDLK_BACKSPACE:
-            Poco::NotificationCenter::defaultCenter().postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::LastPreset, _keyStates._shiftPressed));
-            break;
-
-        case SDLK_SPACE:
-            Poco::NotificationCenter::defaultCenter().postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::TogglePresetLocked));
-            break;
-
-        case SDLK_UP:
-            // Increase beat sensitivity
+        case KeyAction::BeatSensitivityUp:
             _projectMWrapper.ChangeBeatSensitivity(0.01f);
             break;
 
-        case SDLK_DOWN:
-            // Decrease beat sensitivity
+        case KeyAction::BeatSensitivityDown:
             _projectMWrapper.ChangeBeatSensitivity(-0.01f);
+            break;
+
+        case KeyAction::CopyPresetPath:
+            _projectMWrapper.PresetFileNameToClipboard();
+            break;
+
+        case KeyAction::None:
             break;
     }
 }

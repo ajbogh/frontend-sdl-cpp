@@ -29,6 +29,12 @@ public:
      */
     Poco::AutoPtr<Poco::Util::MapConfiguration> CommandLineConfiguration();
 
+    /**
+     * @brief Writes the user configuration layer to the user's configuration file.
+     * @return true if the file was saved, false if the path is unknown or writing failed.
+     */
+    bool SaveUserConfiguration();
+
 protected:
     void initialize(Application& self) override;
 
@@ -46,6 +52,23 @@ protected:
     void DisplayHelp(const std::string& name, const std::string& value);
 
     void ListAudioDevices(const std::string& name, const std::string& value);
+
+    /**
+     * @brief Writes version and platform information to the event log, if it is enabled.
+     */
+    void LogSessionStart();
+
+    /**
+     * @brief Event callback if a user configuration value has changed.
+     * @param property The key and value that has been changed.
+     */
+    void OnConfigurationPropertyChanged(const Poco::Util::AbstractConfiguration::KeyValue& property);
+
+    /**
+     * @brief Event callback if a user configuration value has been removed.
+     * @param key The key of the removed property.
+     */
+    void OnConfigurationPropertyRemoved(const std::string& key);
 
     Poco::AutoPtr<Poco::Util::PropertyFileConfiguration> _userConfiguration{
         new Poco::Util::PropertyFileConfiguration()}; //!< The current user's configuration, used to store/reset changes made in the UI's settings dialog.

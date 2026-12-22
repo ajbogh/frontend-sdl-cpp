@@ -1,5 +1,7 @@
 #include "AudioCaptureImpl_SDL.h"
 
+#include "EventLog.h"
+
 #include "notifications/AudioDataAvailableNotification.h"
 
 #include <Poco/NotificationCenter.h>
@@ -135,10 +137,17 @@ bool AudioCaptureImpl::OpenAudioDevice()
                       std::string(deviceName != nullptr ? deviceName : "System default capturing device"),
                       _currentAudioDeviceIndex,
                       std::string(SDL_GetError()));
+        EVENT_LOG("AUDIO", std::string("failed to open capture device \"") +
+                               (deviceName != nullptr ? deviceName : "System default capturing device") + "\": " + SDL_GetError());
         return false;
     }
 
     _channels = actualSpecs.channels;
+
+    EVENT_LOG("AUDIO", std::string("opened capture device \"") +
+                           (deviceName != nullptr ? deviceName : "System default capturing device") + "\" (ID " +
+                           std::to_string(_currentAudioDeviceIndex) + "), " + std::to_string(actualSpecs.channels) +
+                           " channels at " + std::to_string(actualSpecs.freq) + " Hz");
 
     poco_information_f4(_logger, R"(Opened audio recording device "%s" (ID %?d) with %?d channels at %?d Hz.)",
                         std::string(deviceName != nullptr ? deviceName : "System default capturing device"),

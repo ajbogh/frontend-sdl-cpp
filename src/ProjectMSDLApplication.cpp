@@ -5,11 +5,14 @@
 #include "ProjectMSDLApplication.h"
 
 #include "AudioCapture.h"
+#include "EventLog.h"
+#include "KeyBindings.h"
 #include "ProjectMWrapper.h"
 #include "RenderLoop.h"
 #include "SDLRenderingWindow.h"
 #include "gui/ProjectMGUI.h"
 
+#include <Poco/Delegate.h>
 #include <Poco/Environment.h>
 #include <Poco/File.h>
 
@@ -110,12 +113,97 @@ void ProjectMSDLApplication::initialize(Poco::Util::Application& self)
         poco_error_f1(logger(), "Failed to load/create user configuration file: %s", ex.displayText());
     }
 
+    // Start the event log before any subsystem initializes, so startup problems are recorded as well.
+    EventLog::Instance().Enable(config().getBool("debug.eventLog", false));
+    LogSessionStart();
+
+    _userConfiguration->propertyChanged += Poco::delegate(this, &ProjectMSDLApplication::OnConfigurationPropertyChanged);
+    _userConfiguration->propertyRemoved += Poco::delegate(this, &ProjectMSDLApplication::OnConfigurationPropertyRemoved);
+
+    KeyBindings::Instance().Load(config(), _userConfiguration, _commandLineOverrides->getString("app.UserConfigurationFile", ""));
+
     Application::initialize(self);
 }
 
 void ProjectMSDLApplication::uninitialize()
 {
     Application::uninitialize();
+
+    _userConfiguration->propertyRemoved -= Poco::delegate(this, &ProjectMSDLApplication::OnConfigurationPropertyRemoved);
+    _userConfiguration->propertyChanged -= Poco::delegate(this, &ProjectMSDLApplication::OnConfigurationPropertyChanged);
+
+    // If this line is missing at the end of a session, the application did not exit normally.
+    EVENT_LOG("APP", "---- clean shutdown ----");
+}
+
+bool ProjectMSDLApplication::SaveUserConfiguration()
+{
+    auto configFile = _commandLineOverrides->getString("app.UserConfigurationFile", "");
+    if (configFile.empty())
+    {
+        return false;
+    }
+
+    try
+    {
+        _userConfiguration->save(configFile);
+    }
+    catch (Poco::Exception& ex)
+    {
+        poco_error_f1(logger(), "Failed to save user configuration file: %s", ex.displayText());
+        return false;
+    }
+
+    return true;
+}
+
+void ProjectMSDLApplication::LogSessionStart()
+{
+    if (!EventLog::Instance().Enabled())
+    {
+        return;
+    }
+
+    SDL_version sdlLoaded;
+    SDL_GetVersion(&sdlLoaded);
+
+    auto* projectMVersion = projectm_get_version_string();
+    std::string projectMRuntimeVersion(projectMVersion);
+    projectm_free_string(projectMVersion);
+
+    auto pocoVersion = Poco::Environment::libraryVersion();
+
+    EVENT_LOG("APP", "---- session start ----");
+    EVENT_LOG("APP", std::string("projectMSDL ") + PROJECTMSDL_VERSION + ", projectM " + projectMRuntimeVersion +
+                         ", SDL " + std::to_string(sdlLoaded.major) + "." + std::to_string(sdlLoaded.minor) + "." + std::to_string(sdlLoaded.patch) +
+                         ", POCO " + std::to_string(pocoVersion >> 24) + "." + std::to_string((pocoVersion >> 16) & 0xff) + "." + std::to_string((pocoVersion >> 8) & 0xff));
+    EVENT_LOG("APP", "OS: " + Poco::Environment::osDisplayName() + " " + Poco::Environment::osVersion() +
+                         " (" + Poco::Environment::osArchitecture() + ")");
+}
+
+void ProjectMSDLApplication::OnConfigurationPropertyChanged(const Poco::Util::AbstractConfiguration::KeyValue& property)
+{
+    if (property.key() == "debug.eventLog")
+    {
+        bool wasEnabled = EventLog::Instance().Enabled();
+        EventLog::Instance().Enable(config().getBool("debug.eventLog", false));
+        if (!wasEnabled)
+        {
+            LogSessionStart();
+        }
+    }
+
+    EVENT_LOG("CONFIG", property.key() + " = " + property.value());
+}
+
+void ProjectMSDLApplication::OnConfigurationPropertyRemoved(const std::string& key)
+{
+    EVENT_LOG("CONFIG", key + " reset to default");
+
+    if (key == "debug.eventLog")
+    {
+        EventLog::Instance().Enable(config().getBool("debug.eventLog", false));
+    }
 }
 
 void ProjectMSDLApplication::defineOptions(Poco::Util::OptionSet& options)
@@ -131,6 +219,12 @@ void ProjectMSDLApplication::defineOptions(Poco::Util::OptionSet& options)
                              "Output a list of available audio recording devices on startup.")
                           .callback(
                               OptionCallback<ProjectMSDLApplication>(this, &ProjectMSDLApplication::ListAudioDevices)));
+
+    options.addOption(Option("debugLog", "",
+                             "If true, writes every key press and all notable events to the event log file, "
+                             "projectMSDL-events.log in the user configuration directory.",
+                             false, "<0/1>", true)
+                          .binding("debug.eventLog", _commandLineOverrides));
 
     options.addOption(Option("audioDevice", "d",
                              "Select an audio device to record from initially. Can be the numerical ID or the full device name. "

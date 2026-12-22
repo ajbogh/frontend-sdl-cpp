@@ -101,6 +101,41 @@ projectM.hardCutDuration = 20
 projectM.aspectCorrectionEnabled = true
 
 
+### Keyboard shortcuts
+
+# Each action can be assigned a single key, optionally with "Ctrl+" and/or "Alt+" in front, e.g. "Ctrl+Alt+F".
+# Key names are those used by SDL, e.g. "N", "Space", "Backspace", "Escape", "F1", "Up" or "Keypad 1".
+# Use "None" to remove a shortcut. On macOS, "Ctrl" also matches the command key.
+# The shift key can't be part of a shortcut: holding it changes the preset switching actions
+# to a smooth transition instead of an immediate one.
+# Shortcuts can also be changed in the UI, under Help > Keyboard Shortcuts.
+#keys.toggleUI = Escape
+#keys.showHelp = F1
+#keys.showSettings = Ctrl+S
+#keys.quit = Ctrl+Q
+#keys.nextPreset = N
+#keys.previousPreset = P
+#keys.lastPreset = Backspace
+#keys.randomPreset = R
+#keys.togglePresetLock = Space
+#keys.toggleShuffle = Y
+#keys.toggleFullscreen = Ctrl+F
+#keys.toggleAspectCorrection = A
+#keys.nextAudioDevice = Ctrl+I
+#keys.nextMonitor = Ctrl+M
+#keys.beatSensitivityUp = Up
+#keys.beatSensitivityDown = Down
+#keys.copyPresetPath = Ctrl+C
+
+
+### Debugging
+
+# If true, every key press and all notable events (preset switches, window and audio device changes,
+# settings changes, slow frames) are written to projectMSDL-events.log in the user configuration directory.
+# Each line is written to disk immediately, so the file stays complete if the application freezes or crashes.
+debug.eventLog = false
+
+
 ### Logging settings
 
 # For detailed information on how to configure logging, please refer to the POCO documentation:

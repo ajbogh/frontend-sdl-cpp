@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AudioCapture.h"
+#include "KeyBindings.h"
 #include "ProjectMWrapper.h"
 #include "SDLRenderingWindow.h"
 
@@ -49,6 +50,12 @@ protected:
     void KeyEvent(const SDL_KeyboardEvent& event, bool down);
 
     /**
+     * @brief Runs the action bound to a keyboard shortcut.
+     * @param action The action to execute.
+     */
+    void ExecuteAction(KeyAction action);
+
+    /**
      * @brief Handles SDL mouse wheel events.
      * @param event The mouse wheel event
      */
@@ -82,6 +89,8 @@ protected:
     ProjectMGUI& _projectMGui;
 
     Poco::NObserver<RenderLoop, QuitNotification> _quitNotificationObserver{*this, &RenderLoop::QuitNotificationHandler}; //!< The observer for quit notifications.
+
+    static constexpr uint64_t SlowFrameThresholdMs = 250; //!< Frames taking at least this long are noted in the event log.
 
     bool _wantsToQuit{false};
 
