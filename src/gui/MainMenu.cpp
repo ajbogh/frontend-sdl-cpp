@@ -62,7 +62,7 @@ void MainMenu::Draw()
             if (ImGui::MenuItem("Play Next Preset", shortcut(KeyAction::NextPreset).c_str()))
             {
                 EVENT_LOG("MENU", "Playback > Play Next Preset");
-                _notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::LastPreset));
+                _notificationCenter.postNotification(new PlaybackControlNotification(PlaybackControlNotification::Action::NextPreset));
             }
             if (ImGui::MenuItem("Play Previous Preset", shortcut(KeyAction::PreviousPreset).c_str()))
             {
