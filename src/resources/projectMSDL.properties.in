@@ -134,6 +134,14 @@ projectM.aspectCorrectionEnabled = true
 #keys.beatSensitivityDown = Down
 #keys.copyPresetPath = Ctrl+C
 
+### Audio settings
+
+# Time in milliseconds by which the visuals are held back behind the captured audio, 0 to 1000.
+# Captured audio is drawn as soon as the computer outputs it. If the sound reaches you later than that,
+# e.g. over Bluetooth speakers or headphones, set this to the delay of your output so the picture
+# matches what you hear.
+audio.delay = 0
+
 
 ### Debugging
 

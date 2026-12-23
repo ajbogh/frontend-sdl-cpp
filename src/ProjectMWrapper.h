@@ -131,6 +131,11 @@ private:
 
     void AudioDataAvailableNotificationHandler(const Poco::AutoPtr<AudioDataAvailableNotification>& notification);
 
+    /**
+     * @brief Reads the audio.delay setting, limited to the supported range.
+     */
+    void UpdateAudioDelay();
+
     std::vector<std::string> GetPathListWithDefault(const std::string& baseKey, const std::string& defaultPath);
 
     /**
@@ -156,9 +161,14 @@ private:
 
     std::atomic<bool> _windowTitleDirty{false}; //!< Set when the window title needs refreshing; consumed in RenderFrame().
 
+    static constexpr int MaxAudioDelayMs{1000}; //!< Longest supported audio delay.
+    static constexpr size_t AudioSampleRate{44100}; //!< Sample rate the capture implementations deliver, as projectM expects it.
+
     uint32_t _audioChannels{0}; //!< Number of audio channels of the current capture device.
     std::vector<float> _audioStagingBuffer; //!< Buffer which receives audio data from the capture implementation.
     mutable Poco::Mutex _audioBufferMutex; //!< Mutex protecting access to the audio staging buffer.
+    std::vector<float> _audioDelayBuffer; //!< Audio that was captured, but is not yet due to be shown. Only used on the render thread.
+    std::atomic<int> _audioDelayMs{0}; //!< Time in milliseconds by which the visuals are held back behind the captured audio.
 
     Poco::NObserver<ProjectMWrapper, PlaybackControlNotification> _playbackControlNotificationObserver{*this, &ProjectMWrapper::PlaybackControlNotificationHandler};
     Poco::NObserver<ProjectMWrapper, AudioDataAvailableNotification> _audioDataAvailableNotificationObserver{*this, &ProjectMWrapper::AudioDataAvailableNotificationHandler};
